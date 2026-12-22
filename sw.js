@@ -1,5 +1,5 @@
 const PREFIXE = 'entre-deux-';
-const VERSION = PREFIXE + '2';
+const VERSION = PREFIXE + '5';
 const FICHIERS = ['./', 'index.html', 'sync.js', 'cadeau.js', 'supabase.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FICHIERS.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 // Chrono partage la même adresse : ne supprimer que nos propres caches
@@ -7,7 +7,7 @@ self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Pr
 // Réseau d'abord (toujours la dernière version), copie locale si pas de connexion ou trop lent
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.endsWith('/version.json')) return;
   e.respondWith((async () => {
     const c = await caches.open(VERSION);
     const cle = e.request.mode === 'navigate' ? 'index.html' : e.request;

@@ -139,6 +139,9 @@ details summary::-webkit-details-marker{display:none}
 const SUPABASE_URL = 'https://cidjrcscmnuuijsqdiyp.supabase.co';
 const SUPABASE_CLE = 'sb_publishable_wOXxtuSTp2LSfhNS2QLx4A_atAp5sgm';
 
+// À chaque publication : changer ici, dans version.json et dans sw.js (un test le vérifie)
+const VERSION = 5, VERSION_DATE = '22 décembre 2026';
+
 const DUR_CAPTURE = [5,10,15,20,30,45,60,90,120];
 const DUR_FREE = [15,30,45,60,90,120,180];
 const DAY_LABELS = ['L','M','M','J','V','S','D'];
@@ -446,7 +449,10 @@ function renderReglages(){
   <h2>Compte</h2>
   <div class="card"><div class="muted">Connecté(e) : <b style="color:var(--txt)">${esc(d.name)}</b>${S.email ? ' · ' + esc(S.email) : ''}</div>
     <button class="btn ghost" data-act="logout">Se déconnecter</button></div>
-  <p class="muted" style="text-align:center;margin-top:14px;padding:8px;touch-action:manipulation" data-act="secret">Entre-Deux · v4</p>`;
+  <h2>Mise à jour</h2>
+  <div class="card"><div class="muted" style="padding:6px 0;touch-action:manipulation" data-act="secret"><b style="color:var(--txt)">Version ${VERSION}</b> · ${VERSION_DATE}</div>
+    <button class="btn ghost" style="margin-top:10px" data-act="maj">Faire la mise à jour</button>
+    <div class="muted" id="maj-msg" role="status" style="margin-top:10px;text-align:center"></div></div>`;
 }
 
 
@@ -517,6 +523,22 @@ function afterPlace(){ if (S.free.total && S.free.place != null){ S.free.exclude
 const ACT = {
   tutoNext(){ tutoGo(1); }, tutoPrev(){ tutoGo(-1); }, tutoSkip(){ closeTuto(); }, tutoAgain(){ openTuto(); },
   tab(el){ S.tab = el.dataset.v; window.scrollTo(0,0); if (S.tab==='temps') { detectPlace(); return; } render(); },
+  async maj(el){
+    const dire = m => { const x = $('#maj-msg'); if (x) x.textContent = m; };
+    if (el.disabled) return; el.disabled = true; dire('Je regarde…');
+    try {
+      const frais = f => fetch(f + '?maj=' + Date.now(), { cache:'no-store' }).then(r => { if (!r.ok) throw new Error(r.status); return r; });
+      const v = await (await frais('version.json')).json();
+      if (v.version <= VERSION){ el.disabled = false; return dire('Tu as déjà la dernière version.'); }
+      dire('Installation de la version ' + v.version + '…');
+      if (window.caches) for (const k of (await caches.keys()).filter(k => k.startsWith('entre-deux-'))){
+        const c = await caches.open(k);
+        for (const f of ['index.html','sync.js','cadeau.js','supabase.js']) await c.put(f, await frais(f));
+      }
+      try { const reg = await navigator.serviceWorker?.getRegistration(); if (reg) await reg.update(); } catch(e){}
+      location.replace('./?maj=' + v.version);
+    } catch(e){ el.disabled = false; dire('Mise à jour impossible : vérifie ta connexion internet.'); }
+  },
   secret(){ Cadeau.touche(cadeauOuvert); },
   loginMode(){ const L = S.login; L.email = $('#lg-mail')?.value.trim() || L.email; L.mode = L.mode==='in'?'up':'in'; L.err=''; render(); },
   async logout(el){
