@@ -95,7 +95,7 @@ nav.tabs button.on{color:var(--acc);font-weight:600}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translateX(-50%);background:var(--txt);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:50;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
 .toast.show{opacity:1}
 .login{min-height:100vh;display:flex;flex-direction:column;justify-content:center;max-width:400px;margin:0 auto;padding:24px}
-.login .logo{width:76px;height:76px;border-radius:20px;background:#6B8F71;display:flex;align-items:center;justify-content:center;margin:0 auto 14px}
+.login .logo{touch-action:manipulation;width:76px;height:76px;border-radius:20px;background:#6B8F71;display:flex;align-items:center;justify-content:center;margin:0 auto 14px}
 .login .logo svg{width:46px;height:46px}
 .login h1{text-align:center;margin:0 0 6px;font-size:32px;color:var(--acc)}
 .login p.sub{text-align:center;color:var(--mut);margin:0 0 26px}
@@ -132,6 +132,7 @@ details summary::-webkit-details-marker{display:none}
 
 <script src="supabase.js"></script>
 <script src="sync.js"></script>
+<script src="cadeau.js"></script>
 <script>
 /* Données : projet Supabase « Chrono », table entre_deux (une ligne par compte,
    chacun ne voit que la sienne). La clé ci-dessous est publique par nature. */
@@ -306,7 +307,7 @@ function renderLogin(){
   const L = S.login, m = L.mode;
   const sub = { in:'Connecte-toi pour retrouver tes idées.', up:'Crée ton compte en quelques secondes.', name:'Dernière étape : comment t’appelles-tu ?' }[m];
   return `<form class="login" id="lg" novalidate>
-    <div class="logo">${IC.logo}</div>
+    <div class="logo" data-act="secret">${IC.logo}</div>
     <h1>Entre-Deux</h1>
     <p class="sub">${sub}</p>
     ${m!=='in' ? `<label for="lg-name">Ton prénom</label><input id="lg-name" autocomplete="given-name" placeholder="Ex. Anne" value="${esc(L.name)}">` : ''}
@@ -445,7 +446,7 @@ function renderReglages(){
   <h2>Compte</h2>
   <div class="card"><div class="muted">Connecté(e) : <b style="color:var(--txt)">${esc(d.name)}</b>${S.email ? ' · ' + esc(S.email) : ''}</div>
     <button class="btn ghost" data-act="logout">Se déconnecter</button></div>
-  <p class="muted" style="text-align:center;margin-top:22px">Entre-Deux · v3</p>`;
+  <p class="muted" style="text-align:center;margin-top:14px;padding:8px;touch-action:manipulation" data-act="secret">Entre-Deux · v4</p>`;
 }
 
 
@@ -516,6 +517,7 @@ function afterPlace(){ if (S.free.total && S.free.place != null){ S.free.exclude
 const ACT = {
   tutoNext(){ tutoGo(1); }, tutoPrev(){ tutoGo(-1); }, tutoSkip(){ closeTuto(); }, tutoAgain(){ openTuto(); },
   tab(el){ S.tab = el.dataset.v; window.scrollTo(0,0); if (S.tab==='temps') { detectPlace(); return; } render(); },
+  secret(){ Cadeau.touche(cadeauOuvert); },
   loginMode(){ const L = S.login; L.email = $('#lg-mail')?.value.trim() || L.email; L.mode = L.mode==='in'?'up':'in'; L.err=''; render(); },
   async logout(el){
     if (!armed(el, sync && sync.enAttente ? 'Des idées ne sont pas encore envoyées. Appuie encore pour te déconnecter' : 'Appuie encore pour te déconnecter')) return;
@@ -637,7 +639,7 @@ function ouvrirSession(id, neuf){
 }
 function montrer(){
   render();
-  if (!S.data.tutoDone) setTimeout(() => { if (S.data && !S.data.tutoDone && tutoIdx < 0) openTuto(); }, document.getElementById('splash') ? 1500 : 150);
+  if (!S.data.tutoDone) setTimeout(() => { if (S.data && !S.data.tutoDone && tutoIdx < 0 && !Cadeau.attend()) openTuto(); }, document.getElementById('splash') ? 1500 : 150);
 }
 // Nouvelle version venue d'un autre appareil
 function recevoir(v){
@@ -660,14 +662,22 @@ function fermerSession(){
 }
 client.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && S.id) setTimeout(() => { if (S.id) fermerSession(); }, 0); });
 
+// Paquet entièrement ouvert : la présentation, ou la création du compte
+function cadeauOuvert(){
+  if (S.data){ S.tab = 'noter'; window.scrollTo(0,0); render(); delete S.data.tutoDone; openTuto(); }
+  else if (!S.id){ S.login.mode = 'up'; S.login.err = ''; render(); }
+}
+
 /* ---------- démarrage ---------- */
 (async function boot(){
+  Cadeau.montrerSiPret(cadeauOuvert);
   const splashDone = new Promise(r => setTimeout(r, 1550));
   const sess = LS.get('entre-deux.session');
   const local = sess?.id ? EDSync.creerSync({ client, uid:sess.id, stockage, surDonnees(){} }).donnees : null;
   if (local){
     const first = (local.name || '').trim().split(' ')[0];
-    if (first){ const n = document.querySelector('#splash .name'); n.textContent = 'Bonjour ' + first; n.style.fontSize = '36px'; }
+    const n = document.querySelector('#splash .name');
+    if (first && n){ n.textContent = 'Bonjour ' + first; n.style.fontSize = '36px'; }
     ouvrirSession(sess.id);            // tout de suite, même hors connexion
   } else applyTheme();
   try {
